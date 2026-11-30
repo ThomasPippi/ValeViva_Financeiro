@@ -16,6 +16,9 @@ public interface ExpedicaoRepository extends JpaRepository<Expedicao, Long> {
     // Lista todas as expedições, das mais recentes para as mais antigas
     List<Expedicao> findAllByOrderByDataHoraDesc();
 
+    // Indica se o lote já foi expedido alguma vez
+    boolean existsByLoteId(Long loteId);
+
     // Busca todas as expedições de um lote específico
     List<Expedicao> findByLoteId(Long loteId);
 
