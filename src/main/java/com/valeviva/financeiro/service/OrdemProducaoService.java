@@ -1,41 +1,47 @@
 package com.valeviva.financeiro.service;
 
 import com.valeviva.financeiro.enums.StatusOrdem;
-import com.valeviva.financeiro.model.MateriaPrima;
+import com.valeviva.financeiro.model.ItemBom;
 import com.valeviva.financeiro.model.OrdemProducao;
 import com.valeviva.financeiro.model.Produto;
-import com.valeviva.financeiro.repository.MateriaPrimaRepository;
+import com.valeviva.financeiro.repository.ItemBomRepository;
 import com.valeviva.financeiro.repository.OrdemProducaoRepository;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import com.valeviva.financeiro.repository.ProdutoRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
+import java.math.RoundingMode;
 import java.util.List;
 
+// Verificação e confirmação de materiais da OP.
+// A necessidade vem da BOM ativa do produto (item_bom) e o disponível do
+// estoque do material (produto.quantidade_estoque) — o mesmo estoque que os
+// pedidos de compra alimentam no recebimento.
 @Service
 public class OrdemProducaoService {
 
-    private final OrdemProducaoRepository ordemProducaoRepository;
-    private final MateriaPrimaRepository materiaPrimaRepository;
+    private static final String EMITIDA = "EMITIDA";
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final OrdemProducaoRepository ordemProducaoRepository;
+    private final ItemBomRepository itemBomRepository;
+    private final ProdutoRepository produtoRepository;
 
     public OrdemProducaoService(OrdemProducaoRepository ordemProducaoRepository,
-                                MateriaPrimaRepository materiaPrimaRepository) {
+                                ItemBomRepository itemBomRepository,
+                                ProdutoRepository produtoRepository) {
         this.ordemProducaoRepository = ordemProducaoRepository;
-        this.materiaPrimaRepository = materiaPrimaRepository;
+        this.itemBomRepository = itemBomRepository;
+        this.produtoRepository = produtoRepository;
     }
 
     public record ItemNecessidadeDTO(
             Long materialId,
             String codigoMaterial,
             String descricaoMaterial,
+            String unidade,
             double necessario,
             double disponivel,
             double falta
@@ -52,89 +58,92 @@ public class OrdemProducaoService {
             Integer prioridade,
             String status,
             String emitidaEm,
+            // false quando o produto não tem BOM: não dá para verificar materiais
+            boolean temBom,
+            // todos os materiais da BOM
+            List<ItemNecessidadeDTO> necessidades,
+            // só os que faltam (mantido para as telas que já usam esse campo)
             List<ItemNecessidadeDTO> faltas
     ) {}
 
+    /** Detalhe da OP com a verificação de materiais, sem alterar nada. */
+    @Transactional(readOnly = true)
+    public OrdemProducaoDetalheDTO detalhar(Long id) {
+        OrdemProducao op = buscar(id);
+        return toDetalheDTO(op, calcularNecessidades(op));
+    }
+
+    /**
+     * Confirma os materiais: se algum falta, a OP fica AGUARDANDO_MATERIAIS;
+     * se tem tudo, baixa o estoque dos materiais e a OP fica LIBERADA.
+     */
     @Transactional
     public OrdemProducaoDetalheDTO confirmarMateriais(Long id) {
-        OrdemProducao op = ordemProducaoRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ordem de produção não encontrada."));
+        OrdemProducao op = buscar(id);
 
-        String statusAtual = op.getStatus() != null ? op.getStatus() : "EMITIDA";
-        if (!"EMITIDA".equals(statusAtual) && !StatusOrdem.AGUARDANDO_MATERIAIS.name().equals(statusAtual)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Não é possível confirmar materiais para ordem com status " + statusAtual + "."
-            );
+        String statusAtual = op.getStatus() != null ? op.getStatus() : EMITIDA;
+        if (!EMITIDA.equals(statusAtual) && !StatusOrdem.AGUARDANDO_MATERIAIS.name().equals(statusAtual)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Não é possível confirmar materiais de uma ordem com status " + statusAtual + ".");
         }
 
-        List<ItemNecessidadeDTO> faltas = calcularFaltas(op.getProduto(), op.getQuantidade());
+        List<ItemBom> bom = itemBomRepository.findByProdutoIdAndAtivaTrueOrderByIdAsc(op.getProduto().getId());
+        if (bom.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "O produto " + op.getProduto().getCodigo() + " não tem BOM cadastrada. "
+                            + "Cadastre a lista de materiais antes de confirmar.");
+        }
 
-        if (!faltas.isEmpty()) {
+        List<ItemNecessidadeDTO> necessidades = calcularNecessidades(op);
+        boolean faltaAlgo = necessidades.stream().anyMatch(n -> n.falta() > 0);
+
+        if (faltaAlgo) {
             op.setStatus(StatusOrdem.AGUARDANDO_MATERIAIS.name());
-            ordemProducaoRepository.save(op);
-            return toDetalheDTO(op, faltas);
+            return toDetalheDTO(ordemProducaoRepository.save(op), necessidades);
         }
 
-        int qtdOp = op.getQuantidade() != null ? op.getQuantidade() : 0;
-        BigDecimal qtdOpBd = BigDecimal.valueOf(qtdOp);
-
-        for (MateriaPrima mp : op.getProduto().getMateriasPrimas()) {
-            BigDecimal qtdPorUnidade = buscarQuantidadeNecessaria(op.getProduto().getId(), mp.getId());
-            BigDecimal necessario = qtdPorUnidade.multiply(qtdOpBd);
-            BigDecimal disponivel = BigDecimal.valueOf(mp.getQuantidadeEstoque());
-            BigDecimal novoSaldo = disponivel.subtract(necessario).max(BigDecimal.ZERO);
-
-            mp.setQuantidadeEstoque(novoSaldo.doubleValue());
-            materiaPrimaRepository.save(mp);
+        BigDecimal quantidadeOp = BigDecimal.valueOf(op.getQuantidade() != null ? op.getQuantidade() : 0);
+        for (ItemBom item : bom) {
+            Produto material = item.getMaterial();
+            // o estoque do produto é inteiro: consome arredondando para cima
+            int consumo = item.calcularNecessidade(quantidadeOp).setScale(0, RoundingMode.CEILING).intValue();
+            material.setQuantidade_estoque(Math.max(0, material.getQuantidade_estoque() - consumo));
+            produtoRepository.save(material);
         }
 
         op.setStatus(StatusOrdem.LIBERADA.name());
         OrdemProducao salva = ordemProducaoRepository.save(op);
-        return toDetalheDTO(salva, List.of());
+        return toDetalheDTO(salva, calcularNecessidades(salva));
     }
 
-    private List<ItemNecessidadeDTO> calcularFaltas(Produto produto, Integer quantidadeOp) {
-        List<ItemNecessidadeDTO> faltas = new ArrayList<>();
-        BigDecimal qtdOpBd = BigDecimal.valueOf(quantidadeOp != null ? quantidadeOp : 0);
-
-        for (MateriaPrima mp : produto.getMateriasPrimas()) {
-            BigDecimal qtdPorUnidade = buscarQuantidadeNecessaria(produto.getId(), mp.getId());
-            BigDecimal necessario = qtdPorUnidade.multiply(qtdOpBd);
-            BigDecimal disponivel = BigDecimal.valueOf(mp.getQuantidadeEstoque());
-            BigDecimal falta = necessario.subtract(disponivel).max(BigDecimal.ZERO);
-
-            if (falta.compareTo(BigDecimal.ZERO) > 0) {
-                faltas.add(new ItemNecessidadeDTO(
-                        mp.getId(),
-                        "MP-" + mp.getId(),
-                        mp.getNome(),
-                        necessario.doubleValue(),
-                        disponivel.doubleValue(),
-                        falta.doubleValue()
-                ));
-            }
-        }
-        return faltas;
+    private OrdemProducao buscar(Long id) {
+        return ordemProducaoRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Ordem de produção não encontrada."));
     }
 
-    private BigDecimal buscarQuantidadeNecessaria(Long produtoId, Long materiaPrimaId) {
-        List<?> rows = entityManager.createNativeQuery(
-                        "SELECT quantidade_necessaria FROM produto_materia_prima WHERE produto_id = ?1 AND materia_prima_id = ?2")
-                .setParameter(1, produtoId)
-                .setParameter(2, materiaPrimaId)
-                .getResultList();
+    private List<ItemNecessidadeDTO> calcularNecessidades(OrdemProducao op) {
+        BigDecimal quantidadeOp = BigDecimal.valueOf(op.getQuantidade() != null ? op.getQuantidade() : 0);
 
-        if (rows.isEmpty() || rows.get(0) == null) {
-            return BigDecimal.ONE;
-        }
-        if (rows.get(0) instanceof BigDecimal bd) {
-            return bd;
-        }
-        return BigDecimal.valueOf(((Number) rows.get(0)).doubleValue());
+        return itemBomRepository.findByProdutoIdAndAtivaTrueOrderByIdAsc(op.getProduto().getId()).stream()
+                .map(item -> {
+                    Produto material = item.getMaterial();
+                    BigDecimal necessario = item.calcularNecessidade(quantidadeOp);
+                    BigDecimal disponivel = BigDecimal.valueOf(material.getQuantidade_estoque());
+                    BigDecimal falta = necessario.subtract(disponivel).max(BigDecimal.ZERO);
+                    return new ItemNecessidadeDTO(
+                            material.getId(),
+                            material.getCodigo(),
+                            material.getNome(),
+                            material.getUnidade(),
+                            necessario.doubleValue(),
+                            disponivel.doubleValue(),
+                            falta.doubleValue());
+                })
+                .toList();
     }
 
-    private OrdemProducaoDetalheDTO toDetalheDTO(OrdemProducao op, List<ItemNecessidadeDTO> faltas) {
+    private OrdemProducaoDetalheDTO toDetalheDTO(OrdemProducao op, List<ItemNecessidadeDTO> necessidades) {
         Produto p = op.getProduto();
         return new OrdemProducaoDetalheDTO(
                 op.getId(),
@@ -145,9 +154,11 @@ public class OrdemProducaoService {
                 op.getQuantidade(),
                 op.getPrazo() != null ? op.getPrazo().toString() : "",
                 op.getPrioridade() != null ? op.getPrioridade() : 1,
-                op.getStatus() != null ? op.getStatus() : "EMITIDA",
+                op.getStatus() != null ? op.getStatus() : EMITIDA,
                 op.getDataCriacao() != null ? op.getDataCriacao().toString() : null,
-                faltas
+                !necessidades.isEmpty(),
+                necessidades,
+                necessidades.stream().filter(n -> n.falta() > 0).toList()
         );
     }
 }

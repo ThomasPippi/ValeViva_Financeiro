@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -53,8 +54,23 @@ public class OrdemProducaoController {
         return ResponseEntity.ok(lista);
     }
 
+    // Detalhe com a verificação de materiais pela BOM (só leitura)
+    @GetMapping("/{id}")
+    public ResponseEntity<?> detalhar(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(ordemProducaoService.detalhar(id));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(e.getReason());
+        }
+    }
+
     @PostMapping("/{id}/confirmar-materiais")
-    public ResponseEntity<OrdemProducaoService.OrdemProducaoDetalheDTO> confirmarMateriais(@PathVariable Long id) {
-        return ResponseEntity.ok(ordemProducaoService.confirmarMateriais(id));
+    public ResponseEntity<?> confirmarMateriais(@PathVariable Long id) {
+        // devolve a mensagem no corpo (o Spring omite o "reason" por padrão)
+        try {
+            return ResponseEntity.ok(ordemProducaoService.confirmarMateriais(id));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(e.getReason());
+        }
     }
 }
