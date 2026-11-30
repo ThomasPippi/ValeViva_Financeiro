@@ -19,6 +19,12 @@ public interface MovimentacaoEstoqueRepository
     // Busca todas as movimentações de um lote
     List<MovimentacaoEstoque> findByLoteId(Long loteId);
 
+    // Histórico do lote em ordem cronológica (rastreabilidade)
+    List<MovimentacaoEstoque> findByLoteIdOrderByDataHoraAsc(Long loteId);
+
+    // Indica se o lote já teve alguma movimentação
+    boolean existsByLoteId(Long loteId);
+
     // Busca todas as movimentações de um determinado tipo
     List<MovimentacaoEstoque> findByTipo(
             com.valeviva.financeiro.enums.TipoMovimentacao tipo

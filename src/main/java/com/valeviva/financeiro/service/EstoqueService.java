@@ -1,9 +1,12 @@
 package com.valeviva.financeiro.service;
 
+import com.valeviva.financeiro.enums.StatusQualidade;
 import com.valeviva.financeiro.enums.TipoMovimentacao;
+import com.valeviva.financeiro.model.Lote;
 import com.valeviva.financeiro.model.MovimentacaoEstoque;
 import com.valeviva.financeiro.model.Produto;
 import com.valeviva.financeiro.model.SaldoEstoque;
+import com.valeviva.financeiro.repository.LoteRepository;
 import com.valeviva.financeiro.repository.MovimentacaoEstoqueRepository;
 import com.valeviva.financeiro.repository.ProdutoRepository;
 import com.valeviva.financeiro.repository.SaldoEstoqueRepository;
@@ -18,14 +21,17 @@ public class EstoqueService {
     private final ProdutoRepository produtoRepository;
     private final SaldoEstoqueRepository saldoRepository;
     private final MovimentacaoEstoqueRepository movimentacaoRepository;
+    private final LoteRepository loteRepository;
 
     public EstoqueService(
             ProdutoRepository produtoRepository,
             SaldoEstoqueRepository saldoRepository,
-            MovimentacaoEstoqueRepository movimentacaoRepository) {
+            MovimentacaoEstoqueRepository movimentacaoRepository,
+            LoteRepository loteRepository) {
         this.produtoRepository = produtoRepository;
         this.saldoRepository = saldoRepository;
         this.movimentacaoRepository = movimentacaoRepository;
+        this.loteRepository = loteRepository;
     }
 
     @Transactional
@@ -42,6 +48,16 @@ public class EstoqueService {
 
         Produto produto = produtoRepository.findById(produtoId)
                 .orElseThrow(() -> new IllegalArgumentException("Produto não encontrado."));
+
+        // o lote precisa estar cadastrado, ser do mesmo produto e não estar reprovado
+        Lote lote = loteRepository.findById(loteId)
+                .orElseThrow(() -> new IllegalArgumentException("Lote não encontrado. Cadastre o lote antes da entrada."));
+        if (!lote.getProduto().getId().equals(produtoId)) {
+            throw new IllegalArgumentException("O lote " + lote.getCodigo() + " pertence a outro produto.");
+        }
+        if (lote.getStatusQualidade() == StatusQualidade.REPROVADO) {
+            throw new IllegalArgumentException("Lote reprovado na qualidade não pode receber entradas.");
+        }
 
         SaldoEstoque saldo = saldoRepository
                 .findByProdutoIdAndLoteId(produtoId, loteId)
