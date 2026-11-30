@@ -1,13 +1,23 @@
 package com.valeviva.financeiro.controllers;
 
 import com.valeviva.financeiro.dto.CadastroExpedicao;
+import com.valeviva.financeiro.dto.ListaExpedicao;
 import com.valeviva.financeiro.model.Expedicao;
+import com.valeviva.financeiro.model.Lote;
+import com.valeviva.financeiro.repository.ExpedicaoRepository;
+import com.valeviva.financeiro.repository.LoteRepository;
 import com.valeviva.financeiro.service.ExpedicaoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/expedicoes")
@@ -15,6 +25,26 @@ public class ExpedicaoController {
 
     @Autowired
     private ExpedicaoService expedicaoService;
+
+    @Autowired
+    private ExpedicaoRepository expedicaoRepository;
+
+    @Autowired
+    private LoteRepository loteRepository;
+
+    // Lista as expedições, da mais recente para a mais antiga
+    @GetMapping
+    @Transactional(readOnly = true)
+    public List<ListaExpedicao> listar() {
+        List<Expedicao> expedicoes = expedicaoRepository.findAllByOrderByDataHoraDesc();
+        Map<Long, Lote> lotes = loteRepository
+                .findAllById(expedicoes.stream().map(Expedicao::getLoteId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(Lote::getId, Function.identity()));
+        return expedicoes.stream()
+                .map(expedicao -> new ListaExpedicao(expedicao, lotes.get(expedicao.getLoteId())))
+                .toList();
+    }
 
     @PostMapping
     public ResponseEntity<?> registrarExpedicao(@RequestBody CadastroExpedicao dados) {

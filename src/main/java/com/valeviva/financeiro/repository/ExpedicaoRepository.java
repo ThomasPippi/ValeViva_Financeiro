@@ -13,6 +13,9 @@ import java.util.List;
 // Repositório responsável por acessar os registros de expedição
 public interface ExpedicaoRepository extends JpaRepository<Expedicao, Long> {
 
+    // Lista todas as expedições, das mais recentes para as mais antigas
+    List<Expedicao> findAllByOrderByDataHoraDesc();
+
     // Busca todas as expedições de um lote específico
     List<Expedicao> findByLoteId(Long loteId);
 
