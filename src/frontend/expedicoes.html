@@ -1,0 +1,438 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <!-- Configurações iniciais da página -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Título exibido na aba do navegador -->
+    <title>Expedições | ValeViva</title>
+
+    <style>
+
+        /* Remove margens e espaçamentos padrões */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        /* Configuração geral do corpo da página */
+        body {
+            display: flex;
+            background-color: #f4f7f4;
+            color: #333;
+            min-height: 100vh;
+        }
+
+        /* MENU LATERAL */
+        .sidebar {
+            width: 240px;
+            min-height: 100vh;
+            background-color: #ffffff;
+            padding: 25px 18px;
+            border-right: 1px solid #e5e5e5;
+        }
+
+        /* Nome e logotipo do sistema */
+        .logo {
+            color: #27834b;
+            font-size: 26px;
+            font-weight: bold;
+            margin-bottom: 40px;
+        }
+
+        /* Links do menu */
+        .sidebar a {
+            display: block;
+            text-decoration: none;
+            color: #555;
+            padding: 13px;
+            margin-bottom: 8px;
+            border-radius: 8px;
+            transition: 0.3s;
+        }
+
+        /* Efeito ao passar o mouse nos links */
+        .sidebar a:hover {
+            background-color: #e7f4eb;
+            color: #27834b;
+        }
+
+        /* Destaca a página atualmente selecionada */
+        .sidebar a.active {
+            background-color: #e7f4eb;
+            color: #27834b;
+            font-weight: bold;
+        }
+
+        /* CONTEÚDO PRINCIPAL */
+        .main {
+            flex: 1;
+            padding: 30px;
+            min-width: 0;
+        }
+
+        /* BARRA SUPERIOR */
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 35px;
+        }
+
+        /* Campo de pesquisa */
+        .search {
+            width: 280px;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            outline: none;
+        }
+
+        .search:focus {
+            border-color: #27834b;
+        }
+
+        /* Notificações */
+        .notification {
+            font-size: 14px;
+            color: #555;
+            cursor: pointer;
+        }
+
+        /* CABEÇALHO DA PÁGINA */
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        .page-header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .page-header p {
+            color: #777;
+            font-size: 14px;
+        }
+
+        /* Botão principal */
+        .btn {
+            background-color: #27834b;
+            color: white;
+            border: none;
+            padding: 13px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: 0.3s;
+        }
+
+        .btn:hover {
+            background-color: #1d683b;
+        }
+
+        /* CARDS DE RESUMO */
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        /* Aparência individual dos cards */
+        .card {
+            background-color: white;
+            padding: 23px;
+            border-radius: 12px;
+            border: 1px solid #eee;
+        }
+
+        .card p {
+            color: #777;
+            font-size: 14px;
+            margin-bottom: 12px;
+        }
+
+        .card h2 {
+            color: #27834b;
+            font-size: 29px;
+        }
+
+        /* TABELA DE EXPEDIÇÕES */
+        .table-container {
+            background-color: white;
+            padding: 23px;
+            border-radius: 12px;
+            border: 1px solid #eee;
+            overflow-x: auto;
+        }
+
+        /* Cabeçalho da tabela */
+        .table-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 22px;
+        }
+
+        .table-header h2 {
+            font-size: 19px;
+        }
+
+        /* Estrutura da tabela */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            min-width: 650px;
+        }
+
+        /* Células da tabela */
+        th, td {
+            padding: 16px 12px;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+
+        /* Títulos das colunas */
+        th {
+            color: #777;
+            font-size: 13px;
+            font-weight: normal;
+        }
+
+        /* Efeito ao passar o mouse nas linhas */
+        tbody tr:hover {
+            background-color: #f8faf8;
+        }
+
+        /* ETIQUETAS DE STATUS */
+        .status {
+            display: inline-block;
+            padding: 7px 11px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        /* Status concluído */
+        .concluida {
+            background-color: #e2f5e8;
+            color: #218344;
+        }
+
+        /* Status pendente */
+        .pendente {
+            background-color: #fff2d9;
+            color: #b7791f;
+        }
+
+        /* Status em andamento */
+        .andamento {
+            background-color: #e4efff;
+            color: #3268b2;
+        }
+
+        /* RODAPÉ */
+        .footer {
+            text-align: center;
+            color: #999;
+            font-size: 12px;
+            margin-top: 25px;
+        }
+
+        /* RESPONSIVIDADE PARA CELULARES */
+        @media (max-width: 800px) {
+
+            .sidebar {
+                display: none;
+            }
+
+            .main {
+                padding: 20px;
+            }
+
+            .cards {
+                grid-template-columns: 1fr;
+            }
+
+            .page-header {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 15px;
+            }
+
+            .topbar {
+                gap: 15px;
+            }
+
+            .search {
+                width: 100%;
+            }
+        }
+
+    </style>
+</head>
+
+<body>
+
+<!-- MENU LATERAL DE NAVEGAÇÃO -->
+<aside class="sidebar">
+
+    <!-- Nome do sistema -->
+    <div class="logo">ValeViva</div>
+
+    <!-- Opções de navegação -->
+    <nav>
+        <a href="#">Dashboard</a>
+        <a href="#">Produtos</a>
+        <a href="#">Estoque</a>
+        <a href="#" class="active">Expedições</a>
+        <a href="#">Máquinas</a>
+        <a href="#">Notificações</a>
+    </nav>
+
+</aside>
+
+<!-- ÁREA PRINCIPAL DA PÁGINA -->
+<main class="main">
+
+    <!-- Barra superior com pesquisa e notificações -->
+    <header class="topbar">
+
+        <input
+                type="search"
+                class="search"
+                placeholder="Pesquisar..."
+        >
+
+        <div class="notification">
+            🔔 Notificações
+        </div>
+
+    </header>
+
+    <!-- TÍTULO E BOTÃO DE NOVA EXPEDIÇÃO -->
+    <section class="page-header">
+
+        <div>
+            <h1>Expedições</h1>
+            <p>Gerencie e acompanhe as expedições de produtos.</p>
+        </div>
+
+        <!-- Botão visual, ainda sem funcionalidade -->
+        <button class="btn" type="button">
+            + Nova expedição
+        </button>
+
+    </section>
+
+    <!-- CARDS COM RESUMO DAS EXPEDIÇÕES -->
+    <section class="cards">
+
+        <!-- Quantidade total -->
+        <div class="card">
+            <p>Total de expedições</p>
+            <h2>24</h2>
+        </div>
+
+        <!-- Quantidade pendente -->
+        <div class="card">
+            <p>Expedições pendentes</p>
+            <h2>08</h2>
+        </div>
+
+        <!-- Quantidade concluída -->
+        <div class="card">
+            <p>Expedições concluídas</p>
+            <h2>16</h2>
+        </div>
+
+    </section>
+
+    <!-- LISTAGEM DAS EXPEDIÇÕES -->
+    <section class="table-container">
+
+        <div class="table-header">
+            <h2>Lista de expedições</h2>
+        </div>
+
+        <!-- Tabela com informações das expedições -->
+        <table>
+
+            <!-- Nomes das colunas -->
+            <thead>
+            <tr>
+                <th>Código</th>
+                <th>Produto</th>
+                <th>Lote</th>
+                <th>Destino</th>
+                <th>Data</th>
+                <th>Status</th>
+            </tr>
+            </thead>
+
+            <!-- Dados demonstrativos -->
+            <tbody>
+
+            <tr>
+                <td>EXP001</td>
+                <td>Milho</td>
+                <td>LT001</td>
+                <td>São Paulo</td>
+                <td>20/11/2026</td>
+                <td>
+                        <span class="status concluida">
+                            Concluída
+                        </span>
+                </td>
+            </tr>
+
+            <tr>
+                <td>EXP002</td>
+                <td>Soja</td>
+                <td>LT002</td>
+                <td>Campinas</td>
+                <td>22/11/2026</td>
+                <td>
+                        <span class="status pendente">
+                            Pendente
+                        </span>
+                </td>
+            </tr>
+
+            <tr>
+                <td>EXP003</td>
+                <td>Trigo</td>
+                <td>LT003</td>
+                <td>Ribeirão Preto</td>
+                <td>25/11/2026</td>
+                <td>
+                        <span class="status andamento">
+                            Em andamento
+                        </span>
+                </td>
+            </tr>
+
+            </tbody>
+
+        </table>
+
+    </section>
+
+    <!-- RODAPÉ DA PÁGINA -->
+    <footer class="footer">
+        PCP ValeViva - Sistema de Planejamento e Controle da Produção
+    </footer>
+
+</main>
+
+</body>
+</html>
